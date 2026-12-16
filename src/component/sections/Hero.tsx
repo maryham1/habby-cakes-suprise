@@ -62,7 +62,7 @@ const Hero = () => {
       />
 
       {/* Blue Overlay */}
-      <div className="absolute inset-0 bg-[#021C73]/50" />
+      <div className="absolute inset-0 bg-black/50" />
 
       {/* Hero Content */}
       <div className="relative z-10 mx-auto w-full text-left text-white md:max-w-3xl md:text-center">
