@@ -53,7 +53,7 @@ const Services = () => {
   return (
     <section
       id="services"
-      className=" bg-[#EFF5FF] px-5 py-10 md:px-8 lg:px-10 lg:py-15"
+      className=" bg-[#EFF5FF] scroll-mt-28 px-5 py-10 md:px-8 lg:px-10 lg:py-15"
     >
       <div className="mx-auto max-w-7xl    m">
         {/* Section Heading */}

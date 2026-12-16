@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ShoppingCart, ChevronDown, Menu, X } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 const Navbar = () => {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -8,11 +8,12 @@ const Navbar = () => {
   const [giftOpen, setGiftOpen] = useState(false);
 
   const navigate = useNavigate();
+  const location = useLocation();
 
   const navLinks = [
     { name: "Home", href: "/" },
-    { name: "About", href: "/#about" },
-    { name: "Services", href: "/#services" },
+    { name: "About", href: "#about" },
+    { name: "Services", href: "#services" },
   ];
 
   const shopCategories = ["Cakes", "Parfait", "Pastries", "Drinks"];
@@ -32,6 +33,37 @@ const Navbar = () => {
     setMenuOpen(false);
     setShopOpen(false);
     setGiftOpen(false);
+  };
+
+  // Scroll to the section after navigating back to the homepage.
+  useEffect(() => {
+    if (location.pathname === "/" && location.hash) {
+      const sectionId = location.hash.slice(1);
+
+      requestAnimationFrame(() => {
+        document.getElementById(sectionId)?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+    }
+  }, [location.pathname, location.hash]);
+
+  // Navigate to a section on the homepage.
+  const goToSection = (sectionId: string) => {
+    closeMenus();
+
+    if (location.pathname !== "/") {
+      navigate(`/#${sectionId}`);
+      return;
+    }
+
+    navigate(`/#${sectionId}`);
+
+    document.getElementById(sectionId)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   };
 
   const goToCategory = (category: string) => {
@@ -60,15 +92,27 @@ const Navbar = () => {
 
         {/* Desktop Navigation */}
         <div className="hidden items-center gap-8 text-sm font-semibold text-[#021C73] md:flex">
-          {navLinks.map((link) => (
-            <Link
-              key={link.name}
-              to={link.href}
-              className="transition-colors hover:text-blue-500"
-            >
-              {link.name}
-            </Link>
-          ))}
+          {navLinks.map((link) =>
+            link.name === "Home" ? (
+              <Link
+                key={link.name}
+                to="/"
+                onClick={closeMenus}
+                className="transition-colors hover:text-blue-500"
+              >
+                {link.name}
+              </Link>
+            ) : (
+              <button
+                key={link.name}
+                type="button"
+                onClick={() => goToSection(link.href.replace("#", ""))}
+                className="transition-colors hover:text-blue-500"
+              >
+                {link.name}
+              </button>
+            ),
+          )}
 
           {/* Desktop Shop Dropdown */}
           <div className="relative">
@@ -88,7 +132,6 @@ const Navbar = () => {
 
             {shopOpen && (
               <div className="absolute left-1/2 top-full z-50 w-64 -translate-x-1/2 pt-4">
-                {/* Shared dropdown with vertical scrolling */}
                 <div
                   className={`rounded-2xl border border-blue-50 bg-white p-2 text-[#021C73] shadow-xl ${
                     giftOpen
@@ -195,16 +238,27 @@ const Navbar = () => {
       {menuOpen && (
         <div className="mx-auto mt-3 max-w-7xl rounded-3xl border border-white/60 bg-white/95 p-5 text-[#021C73] shadow-xl backdrop-blur-xl md:hidden">
           <div className="flex max-h-[75vh] flex-col gap-2 overflow-y-auto overscroll-contain text-sm font-semibold">
-            {navLinks.map((link) => (
-              <Link
-                key={link.name}
-                to={link.href}
-                onClick={closeMenus}
-                className="rounded-xl px-4 py-3"
-              >
-                {link.name}
-              </Link>
-            ))}
+            {navLinks.map((link) =>
+              link.name === "Home" ? (
+                <Link
+                  key={link.name}
+                  to="/"
+                  onClick={closeMenus}
+                  className="rounded-xl px-4 py-3"
+                >
+                  {link.name}
+                </Link>
+              ) : (
+                <button
+                  key={link.name}
+                  type="button"
+                  onClick={() => goToSection(link.href.replace("#", ""))}
+                  className="rounded-xl px-4 py-3 text-left"
+                >
+                  {link.name}
+                </button>
+              ),
+            )}
 
             {/* Mobile Shop Dropdown */}
             <button

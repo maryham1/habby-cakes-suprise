@@ -1,4 +1,5 @@
 import { Gift } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const BookingCTA = () => {
   return (
@@ -28,12 +29,12 @@ const BookingCTA = () => {
         </div>
 
         {/* CTA Button */}
-        <a
-          href="/contact"
+        <Link
+          to="/contact"
           className="relative flex w-full shrink-0 items-center justify-center rounded-full bg-white px-6 py-3.5 text-sm font-semibold text-[#021C73] transition hover:bg-[#EFF5FF] sm:w-auto"
         >
           Book a Consultation
-        </a>
+        </Link>
       </div>
     </section>
   );
