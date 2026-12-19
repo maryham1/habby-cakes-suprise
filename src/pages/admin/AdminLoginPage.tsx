@@ -1,8 +1,14 @@
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  Mail,
+  CheckCircle2,
+} from "lucide-react";
 
 import {
   loginAdmin,
@@ -11,13 +17,19 @@ import {
 
 const AdminLoginPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
 
   const [showPassword, setShowPassword] = useState(false);
+
   const [form, setForm] = useState<AdminLoginInput>({
     email: "",
     password: "",
   });
+
+  const passwordReset = (
+    location.state as { passwordReset?: boolean } | null
+  )?.passwordReset;
 
   const loginMutation = useMutation({
     mutationFn: loginAdmin,
@@ -28,8 +40,8 @@ const AdminLoginPage = () => {
     },
   });
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
 
     loginMutation.mutate({
       email: form.email.trim(),
@@ -67,6 +79,23 @@ const AdminLoginPage = () => {
             Enter your administrator credentials.
           </p>
 
+          {passwordReset && (
+            <div
+              role="status"
+              className="mt-5 flex items-start gap-3 rounded-xl border border-green-100 bg-green-50 p-4"
+            >
+              <CheckCircle2
+                size={20}
+                className="mt-0.5 shrink-0 text-green-600"
+              />
+
+              <p className="text-sm leading-6 text-green-700">
+                Your password has been reset successfully. You can now sign
+                in using your new password.
+              </p>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="mt-7 space-y-5">
             <div>
               <label
@@ -89,10 +118,10 @@ const AdminLoginPage = () => {
                   autoComplete="username"
                   placeholder="Enter your email"
                   value={form.email}
-                  onChange={(e) =>
+                  onChange={(event) =>
                     setForm((previous) => ({
                       ...previous,
-                      email: e.target.value,
+                      email: event.target.value,
                     }))
                   }
                   className="w-full rounded-xl border border-gray-200 py-3 pl-11 pr-4 text-sm outline-none transition focus:border-[#1765D1] focus:ring-2 focus:ring-blue-100"
@@ -101,12 +130,21 @@ const AdminLoginPage = () => {
             </div>
 
             <div>
-              <label
-                htmlFor="password"
-                className="mb-2 block text-sm font-medium text-gray-700"
-              >
-                Password
-              </label>
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <label
+                  htmlFor="password"
+                  className="block text-sm font-medium text-gray-700"
+                >
+                  Password
+                </label>
+
+                <Link
+                  to="/admin/forgot-password"
+                  className="text-xs font-semibold text-[#1765D1] transition hover:text-[#021C73]"
+                >
+                  Forgot password?
+                </Link>
+              </div>
 
               <div className="relative">
                 <LockKeyhole
@@ -121,10 +159,10 @@ const AdminLoginPage = () => {
                   autoComplete="current-password"
                   placeholder="Enter your password"
                   value={form.password}
-                  onChange={(e) =>
+                  onChange={(event) =>
                     setForm((previous) => ({
                       ...previous,
-                      password: e.target.value,
+                      password: event.target.value,
                     }))
                   }
                   className="w-full rounded-xl border border-gray-200 py-3 pl-11 pr-12 text-sm outline-none transition focus:border-[#1765D1] focus:ring-2 focus:ring-blue-100"

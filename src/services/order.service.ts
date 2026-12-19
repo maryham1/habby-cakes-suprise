@@ -1,35 +1,39 @@
-
 import { apiRequest } from "./api";
 import type {
   Order,
   OrderListResponse,
   OrderStatus,
-  PaymentStatus,
+
 } from "../types/order";
 
 export interface OrderFilters {
   page?: number;
   limit?: number;
   status?: OrderStatus | "";
-  paymentStatus?: PaymentStatus | "";
 }
+
+export interface AdminOrderSummary {
+  paidOrders: number;
+  pendingOrders: number;
+  processingOrders: number;
+  dispatchedOrders: number;
+  deliveredOrders: number;
+}
+
+export type AdminOrderListResponse = OrderListResponse & {
+  summary: AdminOrderSummary;
+};
 
 export async function getAdminOrders(
   filters: OrderFilters = {},
-): Promise<OrderListResponse> {
+): Promise<AdminOrderListResponse> {
   const params = new URLSearchParams();
-
   if (filters.page) params.set("page", String(filters.page));
   if (filters.limit) params.set("limit", String(filters.limit));
   if (filters.status) params.set("status", filters.status);
 
-  if (filters.paymentStatus) {
-    params.set("paymentStatus", filters.paymentStatus);
-  }
-
-  return apiRequest<OrderListResponse>(
-    `/admin/orders?${params.toString()}`,
-  );
+  // The backend always restricts this endpoint to PAID orders.
+  return apiRequest<AdminOrderListResponse>(`/admin/orders?${params.toString()}`);
 }
 
 export async function getAdminOrderById(
@@ -48,15 +52,18 @@ export async function updateOrderStatus(
   });
 }
 
+export async function deleteAdminOrder(
+  id: string,
+): Promise<{ success: boolean; message: string }> {
+  return apiRequest(`/admin/orders/${id}`, { method: "DELETE" });
+}
+
 export interface CreateOrderInput {
   fullName: string;
   email: string;
   phoneNumber: string;
   deliveryAddress: string;
-  items: {
-    treatId: string;
-    quantity: number;
-  }[];
+  items: { treatId: string; quantity: number }[];
 }
 
 export interface CreateOrderResponse {

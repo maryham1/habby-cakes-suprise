@@ -1,3 +1,4 @@
+
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search, X, ChevronDown } from "lucide-react";
@@ -32,7 +33,6 @@ type GiftSubcategoryFilter = (typeof giftSubcategories)[number] | "All";
 
 const ShopPage = () => {
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("All");
-
   const [activeGiftSubcategory, setActiveGiftSubcategory] =
     useState<GiftSubcategoryFilter>("All");
 
@@ -62,7 +62,8 @@ const ShopPage = () => {
         activeGiftSubcategory === "All" ||
         treat.subcategory === activeGiftSubcategory;
 
-      return matchesSubcategory && treat.isActive && treat.stock > 0;
+      // Keep active products visible even when stock is zero.
+      return matchesSubcategory && treat.isActive;
     });
   }, [treats, activeCategory, activeGiftSubcategory]);
 
@@ -81,6 +82,8 @@ const ShopPage = () => {
 
     window.setTimeout(() => setCartMessage(""), 2500);
   };
+
+  const isOutOfStock = (treat: Treat) => treat.stock <= 0;
 
   return (
     <>
@@ -211,9 +214,11 @@ const ShopPage = () => {
               <h3 className="font-serif text-xl font-bold text-[#021C73]">
                 Unable to load our goodies
               </h3>
+
               <p className="mt-2 text-sm text-slate-500">
                 Please check your connection and try again.
               </p>
+
               <button
                 type="button"
                 onClick={() => treatsQuery.refetch()}
@@ -234,13 +239,21 @@ const ShopPage = () => {
                     onClick={() => setSelectedTreat(treat)}
                     className="block w-full text-left focus:outline-none focus:ring-2 focus:ring-[#1765D1]"
                   >
-                    <div className="h-40 overflow-hidden bg-[#EFF5FF] sm:h-52">
+                    <div className="relative h-40 overflow-hidden bg-[#EFF5FF] sm:h-52">
                       <img
                         src={treat.image}
                         alt={treat.name}
                         loading="lazy"
-                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                        className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${
+                          isOutOfStock(treat) ? "opacity-60" : ""
+                        }`}
                       />
+
+                      {isOutOfStock(treat) && (
+                        <span className="absolute left-3 top-3 rounded-full bg-red-600 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                          Out of Stock
+                        </span>
+                      )}
                     </div>
 
                     <div className="p-3 sm:p-4">
@@ -263,16 +276,17 @@ const ShopPage = () => {
                   </button>
 
                   <div className="px-3 pb-3 sm:px-4 sm:pb-4">
-                    <p className="mb-2 text-[11px] text-slate-400">
-                      {treat.stock} available
-                    </p>
-
                     <button
                       type="button"
+                      disabled={isOutOfStock(treat) || !treat.isActive}
                       onClick={() => handleAddToCart(treat)}
-                      className="flex w-full items-center justify-center rounded-full bg-[#021C73] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1765D1] sm:text-sm"
+                      className={`flex w-full items-center justify-center rounded-full px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${
+                        isOutOfStock(treat) || !treat.isActive
+                          ? "cursor-not-allowed bg-slate-200 text-slate-500"
+                          : "bg-[#021C73] text-white hover:bg-[#1765D1]"
+                      }`}
                     >
-                      Add to Cart
+                      {isOutOfStock(treat) ? "Out of Stock" : "Add to Cart"}
                     </button>
                   </div>
                 </article>
@@ -329,12 +343,20 @@ const ShopPage = () => {
               <X size={21} />
             </button>
 
-            <div className="h-64 overflow-hidden bg-[#EFF5FF] sm:h-80">
+            <div className="relative h-64 overflow-hidden bg-[#EFF5FF] sm:h-80">
               <img
                 src={selectedTreat.image}
                 alt={selectedTreat.name}
-                className="h-full w-full object-cover"
+                className={`h-full w-full object-cover ${
+                  isOutOfStock(selectedTreat) ? "opacity-60" : ""
+                }`}
               />
+
+              {isOutOfStock(selectedTreat) && (
+                <span className="absolute left-4 top-4 rounded-full bg-red-600 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white">
+                  Out of Stock
+                </span>
+              )}
             </div>
 
             <div className="p-6 sm:p-8">
@@ -359,20 +381,30 @@ const ShopPage = () => {
                   <p className="mt-1 text-xl font-bold text-[#021C73]">
                     {formatPrice(selectedTreat.price)}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {selectedTreat.stock} available
-                  </p>
+
+                  {isOutOfStock(selectedTreat) && (
+                    <p className="mt-2 text-xs font-semibold text-red-600">
+                      Currently unavailable
+                    </p>
+                  )}
                 </div>
 
                 <button
                   type="button"
+                  disabled={
+                    isOutOfStock(selectedTreat) || !selectedTreat.isActive
+                  }
                   onClick={() => {
                     handleAddToCart(selectedTreat);
                     setSelectedTreat(null);
                   }}
-                  className="rounded-full bg-[#021C73] px-7 py-3 text-sm font-semibold text-white transition hover:bg-[#1765D1]"
+                  className={`rounded-full px-7 py-3 text-sm font-semibold transition ${
+                    isOutOfStock(selectedTreat) || !selectedTreat.isActive
+                      ? "cursor-not-allowed bg-slate-200 text-slate-500"
+                      : "bg-[#021C73] text-white hover:bg-[#1765D1]"
+                  }`}
                 >
-                  Add to Cart
+                  {isOutOfStock(selectedTreat) ? "Out of Stock" : "Add to Cart"}
                 </button>
               </div>
             </div>

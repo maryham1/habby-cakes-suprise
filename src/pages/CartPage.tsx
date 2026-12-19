@@ -163,9 +163,9 @@ const CartPage = () => {
                 Proceed to Checkout
               </Link>
 
-              <p className="mt-4 text-center text-xs leading-5 text-slate-400">
+              {/* <p className="mt-4 text-center text-xs leading-5 text-slate-400">
                 Secure payment is completed through Bachs.
-              </p>
+              </p> */}
             </aside>
           </div>
         )}

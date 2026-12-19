@@ -1,17 +1,55 @@
+
 import { useState } from "react";
-import { ArrowRight, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, X, Package, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
-import { treats } from "../../data/treats";
-import type { Treat } from "../../types";
+
+import { getShopTreats } from "../../services/shop.service";
+import { useCart } from "../../context/CartContext";
+import type { Treat } from "../../types/treat";
 
 const Treats = () => {
   const [selectedTreat, setSelectedTreat] = useState<Treat | null>(null);
+  const [cartMessage, setCartMessage] = useState("");
 
-  // Display a maximum of 5 popular treats
-  const popularTreats = treats.slice(0, 5);
+  const { addToCart } = useCart();
 
-  const formatPrice = (price: number): string =>
+  // Fetch products from the backend
+  const {
+    data,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["homepage-popular-treats"],
+    queryFn: () =>
+      getShopTreats({
+        page: 1,
+        limit: 50,
+      }),
+  });
+
+  // Display a maximum of 5 active products
+  const popularTreats = (data?.data ?? [])
+    .filter((treat) => treat.isActive)
+    .slice(0, 5);
+
+  const formatPrice = (price: number) =>
     `₦${price.toLocaleString("en-NG")}`;
+
+  const isOutOfStock = (treat: Treat) => treat.stock <= 0;
+
+  const handleAddToCart = (treat: Treat) => {
+    if (!treat.isActive || isOutOfStock(treat)) return;
+
+    addToCart(treat);
+
+    setCartMessage(`${treat.name} added to your cart.`);
+
+    window.setTimeout(() => {
+      setCartMessage("");
+    }, 2500);
+  };
 
   return (
     <>
@@ -20,7 +58,8 @@ const Treats = () => {
         className="bg-white px-5 py-10 md:px-8 lg:px-10 lg:py-15"
       >
         <div className="mx-auto max-w-7xl">
-          {/* Section Heading */}
+
+          {/* SECTION HEADING */}
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="mt-2 font-serif text-3xl font-bold text-[#021C73] md:text-4xl">
@@ -41,75 +80,153 @@ const Treats = () => {
             </Link>
           </div>
 
-          {/* Treat Cards */}
-          <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            {popularTreats.map((treat) => (
-              <article
-                key={treat.id}
-                role="button"
-                tabIndex={0}
-                aria-label={`View details for ${treat.name}`}
-                onClick={() => setSelectedTreat(treat)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setSelectedTreat(treat);
-                  }
-                }}
-                className="group cursor-pointer overflow-hidden rounded-2xl bg-white text-left shadow-sm ring-1 ring-blue-100 transition duration-300 hover:-translate-y-1 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-[#1765D1]"
-              >
-                {/* Product Image */}
-                <div className="h-36 overflow-hidden sm:h-44">
-                  <img
-                    src={treat.image}
-                    alt={treat.name}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                  />
-                </div>
+          {/* CART MESSAGE */}
+          {cartMessage && (
+            <div
+              role="status"
+              className="mt-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800"
+            >
+              {cartMessage}
+            </div>
+          )}
 
-                {/* Product Details */}
-                <div className="p-3 sm:p-4">
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-[#1765D1]">
-                    {treat.subcategory ?? treat.category}
-                  </span>
+          {/* LOADING STATE */}
+          {isLoading ? (
+            <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              {Array.from({ length: 5 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="animate-pulse overflow-hidden rounded-2xl border border-blue-50 bg-white"
+                >
+                  <div className="h-36 bg-blue-50 sm:h-44" />
 
-                  <h3 className="mt-1 line-clamp-1 text-sm font-bold text-[#021C73]">
-                    {treat.name}
-                  </h3>
-
-                  <p className="mt-1 line-clamp-2 min-h-9 text-xs leading-4 text-slate-500">
-                    {treat.description}
-                  </p>
-
-                  {/* Price */}
-                  <div className="mt-3">
-                    <span className="text-sm font-bold text-[#021C73]">
-                      {formatPrice(treat.price)}
-                    </span>
+                  <div className="space-y-3 p-4">
+                    <div className="h-3 w-1/3 rounded bg-blue-50" />
+                    <div className="h-4 w-3/4 rounded bg-blue-50" />
+                    <div className="h-3 w-full rounded bg-blue-50" />
+                    <div className="h-9 rounded-full bg-blue-50" />
                   </div>
+                </div>
+              ))}
+            </div>
+          ) : isError ? (
+            /* ERROR STATE */
+            <div className="py-16 text-center">
+              <h3 className="font-serif text-xl font-bold text-[#021C73]">
+                Unable to load our popular treats
+              </h3>
 
-                  {/* Add to Cart */}
+              <p className="mt-2 text-sm text-slate-500">
+                Please check your connection and try again.
+              </p>
+
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#021C73] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#1765D1]"
+              >
+                <RefreshCw size={16} />
+                Try Again
+              </button>
+            </div>
+          ) : popularTreats.length > 0 ? (
+            /* PRODUCT CARDS */
+            <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              {popularTreats.map((treat) => (
+                <article
+                  key={treat.id}
+                  className="group overflow-hidden rounded-2xl border border-blue-50 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl"
+                >
+                  {/* PRODUCT IMAGE AND DETAILS */}
                   <button
                     type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      alert(`${treat.name} selected!`);
-                    }}
-                    className="mt-3 w-full rounded-full bg-[#021C73] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1765D1] sm:text-sm"
+                    onClick={() => setSelectedTreat(treat)}
+                    className="block w-full text-left focus:outline-none focus:ring-2 focus:ring-[#1765D1]"
                   >
-                    Add to Cart
+                    <div className="relative h-36 overflow-hidden bg-[#EFF5FF] sm:h-44">
+                      <img
+                        src={treat.image}
+                        alt={treat.name}
+                        loading="lazy"
+                        className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${
+                          isOutOfStock(treat) ? "opacity-60" : ""
+                        }`}
+                      />
+
+                      {isOutOfStock(treat) && (
+                        <span className="absolute left-3 top-3 rounded-full bg-red-600 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                          Out of Stock
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="p-3 sm:p-4">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#1765D1]">
+                        {treat.subcategory ?? treat.category}
+                      </span>
+
+                      <h3 className="mt-1 line-clamp-1 text-sm font-bold text-[#021C73]">
+                        {treat.name}
+                      </h3>
+
+                      <p className="mt-2 line-clamp-2 min-h-9 text-xs leading-5 text-slate-500">
+                        {treat.description}
+                      </p>
+
+                      <p className="mt-4 text-sm font-bold text-[#021C73]">
+                        {formatPrice(treat.price)}
+                      </p>
+                    </div>
                   </button>
 
-                 
-                </div>
-              </article>
-            ))}
-          </div>
+                  {/* ADD TO CART */}
+                  <div className="px-3 pb-3 sm:px-4 sm:pb-4">
+                    <button
+                      type="button"
+                      disabled={isOutOfStock(treat) || !treat.isActive}
+                      onClick={() => handleAddToCart(treat)}
+                      className={`flex w-full items-center justify-center rounded-full px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${
+                        isOutOfStock(treat) || !treat.isActive
+                          ? "cursor-not-allowed bg-slate-200 text-slate-500"
+                          : "bg-[#021C73] text-white hover:bg-[#1765D1]"
+                      }`}
+                    >
+                      {isOutOfStock(treat)
+                        ? "Out of Stock"
+                        : "Add to Cart"}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            /* EMPTY STATE */
+            <div className="py-16 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-[#1765D1]">
+                <Package size={26} />
+              </div>
+
+              <h3 className="mt-4 font-serif text-xl font-bold text-[#021C73]">
+                Our Treats Are Coming Soon
+              </h3>
+
+              <p className="mt-2 text-sm text-slate-500">
+                We're preparing something special for you.
+              </p>
+
+              <Link
+                to="/shop"
+                className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#021C73] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#1765D1]"
+              >
+                Explore Our Shop
+                <ArrowRight size={16} />
+              </Link>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Treat Details Modal */}
+      {/* PRODUCT DETAILS MODAL */}
       {selectedTreat && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
@@ -122,7 +239,7 @@ const Treats = () => {
             className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
-            {/* Close Button */}
+            {/* CLOSE BUTTON */}
             <button
               type="button"
               onClick={() => setSelectedTreat(null)}
@@ -132,16 +249,24 @@ const Treats = () => {
               <X size={21} />
             </button>
 
-            {/* Product Image */}
-            <div className="h-64 overflow-hidden bg-[#EFF5FF] sm:h-80">
+            {/* PRODUCT IMAGE */}
+            <div className="relative h-64 overflow-hidden bg-[#EFF5FF] sm:h-80">
               <img
                 src={selectedTreat.image}
                 alt={selectedTreat.name}
-                className="h-full w-full object-cover"
+                className={`h-full w-full object-cover ${
+                  isOutOfStock(selectedTreat) ? "opacity-60" : ""
+                }`}
               />
+
+              {isOutOfStock(selectedTreat) && (
+                <span className="absolute left-4 top-4 rounded-full bg-red-600 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white">
+                  Out of Stock
+                </span>
+              )}
             </div>
 
-            {/* Full Product Details */}
+            {/* PRODUCT DETAILS */}
             <div className="p-6 sm:p-8">
               <span className="text-xs font-semibold uppercase tracking-widest text-[#1765D1]">
                 {selectedTreat.subcategory ?? selectedTreat.category}
@@ -161,17 +286,36 @@ const Treats = () => {
               <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-blue-100 pt-5">
                 <div>
                   <p className="text-xs text-slate-500">Price</p>
+
                   <p className="mt-1 text-xl font-bold text-[#021C73]">
                     {formatPrice(selectedTreat.price)}
                   </p>
+
+                  {isOutOfStock(selectedTreat) && (
+                    <p className="mt-2 text-xs font-semibold text-red-600">
+                      Currently unavailable
+                    </p>
+                  )}
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => alert(`${selectedTreat.name} selected!`)}
-                  className="rounded-full bg-[#021C73] px-7 py-3 text-sm font-semibold text-white transition hover:bg-[#1765D1]"
+                  disabled={
+                    isOutOfStock(selectedTreat) || !selectedTreat.isActive
+                  }
+                  onClick={() => {
+                    handleAddToCart(selectedTreat);
+                    setSelectedTreat(null);
+                  }}
+                  className={`rounded-full px-7 py-3 text-sm font-semibold transition ${
+                    isOutOfStock(selectedTreat) || !selectedTreat.isActive
+                      ? "cursor-not-allowed bg-slate-200 text-slate-500"
+                      : "bg-[#021C73] text-white hover:bg-[#1765D1]"
+                  }`}
                 >
-                  Add to Cart
+                  {isOutOfStock(selectedTreat)
+                    ? "Out of Stock"
+                    : "Add to Cart"}
                 </button>
               </div>
             </div>

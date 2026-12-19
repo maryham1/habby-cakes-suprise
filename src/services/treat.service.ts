@@ -1,4 +1,5 @@
 import { apiRequest } from "./api";
+
 import type {
   Treat,
   TreatInput,
@@ -10,6 +11,31 @@ export interface TreatFilters {
   limit?: number;
   search?: string;
   category?: string;
+}
+
+export type StockAdjustment = "ADD" | "REMOVE";
+
+export interface TreatStockHistoryItem {
+  id: string;
+  treatId: string | null;
+  treatName: string;
+  adjustment: StockAdjustment;
+  quantity: number;
+  previousStock: number;
+  newStock: number;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface TreatStockHistoryResponse {
+  success: boolean;
+  data: TreatStockHistoryItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 export async function getAdminTreats(
@@ -29,7 +55,11 @@ export async function getAdminTreats(
 
 export async function createTreat(
   input: TreatInput,
-): Promise<{ success: boolean; message: string; data: Treat }> {
+): Promise<{
+  success: boolean;
+  message: string;
+  data: Treat;
+}> {
   return apiRequest("/treats/admin", {
     method: "POST",
     body: JSON.stringify(input),
@@ -39,7 +69,11 @@ export async function createTreat(
 export async function updateTreat(
   id: string,
   input: Partial<TreatInput>,
-): Promise<{ success: boolean; message: string; data: Treat }> {
+): Promise<{
+  success: boolean;
+  message: string;
+  data: Treat;
+}> {
   return apiRequest(`/treats/admin/${id}`, {
     method: "PATCH",
     body: JSON.stringify(input),
@@ -49,7 +83,11 @@ export async function updateTreat(
 export async function updateTreatAvailability(
   id: string,
   isActive: boolean,
-): Promise<{ success: boolean; message: string; data: Treat }> {
+): Promise<{
+  success: boolean;
+  message: string;
+  data: Treat;
+}> {
   return apiRequest(`/treats/admin/${id}/availability`, {
     method: "PATCH",
     body: JSON.stringify({ isActive }),
@@ -58,8 +96,45 @@ export async function updateTreatAvailability(
 
 export async function deleteTreat(
   id: string,
-): Promise<{ success: boolean; message: string }> {
+): Promise<{
+  success: boolean;
+  message: string;
+}> {
   return apiRequest(`/treats/admin/${id}`, {
     method: "DELETE",
   });
+}
+
+export async function adjustTreatStock(
+  id: string,
+  input: {
+    adjustment: StockAdjustment;
+    quantity: number;
+    note?: string;
+  },
+): Promise<{
+  success: boolean;
+  message: string;
+  data: Treat;
+  history: TreatStockHistoryItem;
+}> {
+  return apiRequest(`/treats/admin/${id}/stock-adjustments`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getTreatStockHistory(
+  id: string,
+  page = 1,
+  limit = 50,
+): Promise<TreatStockHistoryResponse> {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+
+  return apiRequest(
+    `/treats/admin/${id}/stock-history?${params.toString()}`,
+  );
 }

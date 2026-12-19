@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import {
   useMutation,
@@ -12,7 +11,7 @@ import {
   Trash2,
   Eye,
   EyeOff,
-  Package,
+  Boxes,
   CheckCircle2,
   AlertTriangle,
   X,
@@ -20,12 +19,15 @@ import {
 } from "lucide-react";
 
 import {
+  adjustTreatStock,
   createTreat,
   deleteTreat,
+  getTreatStockHistory,
   getAdminTreats,
   updateTreat,
   updateTreatAvailability,
 } from "../../services/treat.service";
+import type { StockAdjustment } from "../../services/treat.service";
 
 import ImageUploadField from "../../component/admin/ImageUploadField";
 
@@ -106,8 +108,7 @@ export default function AdminTreatsPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [statusFilter, setStatusFilter] =
-    useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive" | "outOfStock">("all");
 
   const [showForm, setShowForm] = useState(false);
   const [editingTreat, setEditingTreat] = useState<Treat | null>(null);
@@ -115,11 +116,16 @@ export default function AdminTreatsPage() {
   const [form, setForm] = useState<TreatInput>(initialForm);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitError, setSubmitError] = useState("");
-
   const [treatToDelete, setTreatToDelete] = useState<Treat | null>(null);
   const [deleteError, setDeleteError] = useState("");
+  const [stockTreat, setStockTreat] = useState<Treat | null>(null);
+  const [stockAdjustment, setStockAdjustment] = useState<StockAdjustment>("ADD");
+  const [stockQuantity, setStockQuantity] = useState("1");
+  const [stockNote, setStockNote] = useState("");
+  const [stockError, setStockError] = useState("");
 
-  // Fetch all admin treats for accurate statistics and local filtering.
+  // Load every admin treat page so the summary cards show complete counts,
+  // not just the products visible on the current table page.
   const treatStatisticsQuery = useQuery({
     queryKey: ["admin", "treats", "statistics"],
     queryFn: async () => {
@@ -132,12 +138,7 @@ export default function AdminTreatsPage() {
 
       const remainingPages = await Promise.all(
         Array.from(
-          {
-            length: Math.max(
-              0,
-              firstPage.pagination.totalPages - 1,
-            ),
-          },
+          { length: Math.max(0, firstPage.pagination.totalPages - 1) },
           (_, index) =>
             getAdminTreats({
               page: index + 2,
@@ -173,6 +174,9 @@ export default function AdminTreatsPage() {
       }),
       queryClient.invalidateQueries({
         queryKey: ["treats"],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["admin", "treat-stock-history"],
       }),
     ]);
   };
@@ -228,6 +232,38 @@ export default function AdminTreatsPage() {
     },
   });
 
+  const stockMutation = useMutation({
+    mutationFn: () => {
+      if (!stockTreat) throw new Error("Select a product first.");
+      const quantity = Number(stockQuantity);
+      if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+        throw new Error("Enter a positive whole-number quantity.");
+      }
+      return adjustTreatStock(stockTreat.id, {
+        adjustment: stockAdjustment,
+        quantity,
+        note: stockNote.trim() || undefined,
+      });
+    },
+    onSuccess: async (result) => {
+      setStockTreat(result.data);
+      setStockQuantity("1");
+      setStockNote("");
+      setStockError("");
+      await refreshTreats();
+      await queryClient.invalidateQueries({
+        queryKey: ["admin", "treat-stock-history", result.data.id],
+      });
+    },
+    onError: (error: Error) => setStockError(error.message),
+  });
+
+  const stockHistoryQuery = useQuery({
+    queryKey: ["admin", "treat-stock-history", stockTreat?.id],
+    queryFn: () => getTreatStockHistory(stockTreat!.id),
+    enabled: Boolean(stockTreat),
+  });
+
   const isSaving =
     createMutation.isPending || updateMutation.isPending;
 
@@ -257,7 +293,7 @@ export default function AdminTreatsPage() {
       category: getCategoryValue(treat.category),
       subcategory: getSubcategoryValue(treat.subcategory),
       image: treat.image,
-      stock: treat.stock,
+      stock: 0,
       isActive: treat.isActive,
     });
 
@@ -322,9 +358,11 @@ export default function AdminTreatsPage() {
         "Enter a valid price in whole naira.";
     }
 
-    if (!Number.isInteger(form.stock) || form.stock < 0) {
-      nextErrors.stock =
-        "Stock must be a whole number and cannot be negative.";
+    if (
+      !editingTreat &&
+      (!Number.isInteger(form.stock) || form.stock < 0)
+    ) {
+      nextErrors.stock = "Enter a valid stock quantity (0 or more).";
     }
 
     if (!form.image.trim()) {
@@ -363,6 +401,9 @@ export default function AdminTreatsPage() {
 
     const payload: TreatInput = {
       ...form,
+      // Stock is entered only when creating a product. Existing stock is
+      // managed exclusively through the Stock Management window.
+      stock: editingTreat ? editingTreat.stock : form.stock,
       name: form.name.trim(),
       description: form.description.trim(),
       image: form.image.trim(),
@@ -373,9 +414,12 @@ export default function AdminTreatsPage() {
     };
 
     if (editingTreat) {
+      // Never send stock from the edit form; use Stock Management instead.
+      const updatePayload: Partial<TreatInput> = { ...payload };
+      delete updatePayload.stock;
       updateMutation.mutate({
         id: editingTreat.id,
-        input: payload,
+        input: updatePayload,
       });
     } else {
       createMutation.mutate(payload);
@@ -389,19 +433,16 @@ export default function AdminTreatsPage() {
 
   function closeDeleteModal() {
     if (deleteMutation.isPending) return;
-
     setTreatToDelete(null);
     setDeleteError("");
   }
 
   function confirmDelete() {
     if (!treatToDelete) return;
-
     setDeleteError("");
     deleteMutation.mutate(treatToDelete.id);
   }
 
-  // Apply status, category and search filters to the complete product list.
   const allTreats = treatStatisticsQuery.data?.treats ?? [];
 
   const filteredTreats = allTreats.filter((treat) => {
@@ -415,7 +456,6 @@ export default function AdminTreatsPage() {
       !category || getCategoryValue(treat.category) === category;
 
     const normalizedSearch = search.trim().toLowerCase();
-
     const matchesSearch =
       !normalizedSearch ||
       treat.name.toLowerCase().includes(normalizedSearch) ||
@@ -425,23 +465,13 @@ export default function AdminTreatsPage() {
   });
 
   const pageSize = 12;
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredTreats.length / pageSize),
-  );
-
-  const treats = filteredTreats.slice(
-    (page - 1) * pageSize,
-    page * pageSize,
-  );
-
+  const totalPages = Math.max(1, Math.ceil(filteredTreats.length / pageSize));
+  const treats = filteredTreats.slice((page - 1) * pageSize, page * pageSize);
   const pagination = {
     page,
     totalPages,
     total: filteredTreats.length,
   };
-
-  const statistics = treatStatisticsQuery.data;
 
   return (
     <div className="space-y-6 pb-8">
@@ -451,7 +481,6 @@ export default function AdminTreatsPage() {
           <h1 className="text-2xl font-bold text-slate-900">
             Treats
           </h1>
-
           <p className="mt-1 text-sm text-slate-500">
             Manage your cakes, pastries, drinks and gift products.
           </p>
@@ -467,215 +496,126 @@ export default function AdminTreatsPage() {
         </button>
       </div>
 
-      {/* Clickable treat statistics */}
+      {/* Treat statistics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => {
-            setStatusFilter("all");
-            setPage(1);
-          }}
-          className={`rounded-2xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
-            statusFilter === "all"
-              ? "border-blue-500 ring-2 ring-blue-100"
-              : "border-slate-100"
-          }`}
-        >
+        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-slate-500">
-                Total treats
-              </p>
-
+              <p className="text-sm font-medium text-slate-500">Total treats</p>
               <p className="mt-2 text-3xl font-bold text-slate-900">
-                {treatStatisticsQuery.isPending
-                  ? "—"
-                  : statistics?.total ?? "—"}
+                {treatStatisticsQuery.isPending ? "—" : treatStatisticsQuery.data?.total ?? "—"}
               </p>
             </div>
-
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-[#021C73]">
-              <Package size={23} />
+              <Boxes size={23} />
             </div>
           </div>
+          
+        </div>
 
-          <p className="mt-3 text-xs font-medium text-blue-700">
-            View all treats
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setStatusFilter("active");
-            setPage(1);
-          }}
-          className={`rounded-2xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
-            statusFilter === "active"
-              ? "border-green-500 ring-2 ring-green-100"
-              : "border-slate-100"
-          }`}
-        >
+        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-slate-500">
-                Active treats
-              </p>
-
+              <p className="text-sm font-medium text-slate-500">Active treats</p>
               <p className="mt-2 text-3xl font-bold text-green-700">
-                {treatStatisticsQuery.isPending
-                  ? "—"
-                  : statistics?.active ?? "—"}
+                {treatStatisticsQuery.isPending ? "—" : treatStatisticsQuery.data?.active ?? "—"}
               </p>
             </div>
-
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-green-50 text-green-600">
               <CheckCircle2 size={23} />
             </div>
           </div>
+          
+        </div>
 
-          <p className="mt-3 text-xs font-medium text-green-700">
-            View active treats
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setStatusFilter("inactive");
-            setPage(1);
-          }}
-          className={`rounded-2xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
-            statusFilter === "inactive"
-              ? "border-slate-500 ring-2 ring-slate-200"
-              : "border-slate-100"
-          }`}
-        >
+        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-slate-500">
-                Inactive treats
-              </p>
-
+              <p className="text-sm font-medium text-slate-500">Inactive treats</p>
               <p className="mt-2 text-3xl font-bold text-slate-700">
-                {treatStatisticsQuery.isPending
-                  ? "—"
-                  : statistics?.inactive ?? "—"}
+                {treatStatisticsQuery.isPending ? "—" : treatStatisticsQuery.data?.inactive ?? "—"}
               </p>
             </div>
-
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
               <EyeOff size={23} />
             </div>
           </div>
+          
+        </div>
 
-          <p className="mt-3 text-xs font-medium text-slate-600">
-            View inactive treats
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setStatusFilter("outOfStock");
-            setPage(1);
-          }}
-          className={`rounded-2xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
-            statusFilter === "outOfStock"
-              ? "border-red-500 ring-2 ring-red-100"
-              : "border-slate-100"
-          }`}
-        >
+        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-slate-500">
-                Out of stock
-              </p>
-
+              <p className="text-sm font-medium text-slate-500">Out of stock</p>
               <p className="mt-2 text-3xl font-bold text-red-600">
-                {treatStatisticsQuery.isPending
-                  ? "—"
-                  : statistics?.outOfStock ?? "—"}
+                {treatStatisticsQuery.isPending ? "—" : treatStatisticsQuery.data?.outOfStock ?? "—"}
               </p>
             </div>
-
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
               <AlertTriangle size={23} />
             </div>
           </div>
-
-          <p className="mt-3 text-xs font-medium text-red-700">
-            View out-of-stock treats
-          </p>
-        </button>
+          
+        </div>
       </div>
 
       {treatStatisticsQuery.isError && (
         <p className="text-sm text-red-600">
-          Could not load treat statistics:{" "}
-          {treatStatisticsQuery.error.message}
+          Could not load treat statistics: {treatStatisticsQuery.error.message}
         </p>
       )}
 
-      {/* Search and category filter */}
+      {/* Search, category and status filters */}
       <div className="space-y-3">
-        {statusFilter !== "all" && (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3">
-            <p className="text-sm text-blue-900">
-              Showing{" "}
-              {statusFilter === "outOfStock"
-                ? "out-of-stock"
-                : statusFilter}{" "}
-              treats
-            </p>
+        <div className="grid gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:grid-cols-[minmax(220px,1fr)_220px_200px]">
+        <div className="relative">
+          <Search
+            size={18}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+          />
 
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter("all");
-                setPage(1);
-              }}
-              className="text-sm font-semibold text-blue-700 hover:text-blue-900"
-            >
-              Clear filter
-            </button>
-          </div>
-        )}
-
-        <div className="grid gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:grid-cols-[1fr_220px]">
-          <div className="relative">
-            <Search
-              size={18}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-
-            <input
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-              placeholder="Search treats..."
-              className={`${inputClass} pl-10`}
-            />
-          </div>
-
-          <select
-            value={category}
+          <input
+            value={search}
             onChange={(event) => {
-              setCategory(event.target.value);
+              setSearch(event.target.value);
               setPage(1);
             }}
-            className={inputClass}
-          >
-            <option value="">All categories</option>
+            placeholder="Search treats..."
+            className={`${inputClass} pl-10`}
+          />
+        </div>
 
-            {TREAT_CATEGORIES.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
+        <select
+          value={category}
+          onChange={(event) => {
+            setCategory(event.target.value);
+            setPage(1);
+          }}
+          className={inputClass}
+        >
+          <option value="">All categories</option>
+
+          {TREAT_CATEGORIES.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={statusFilter}
+          onChange={(event) => {
+            setStatusFilter(event.target.value as StatusFilter);
+            setPage(1);
+          }}
+          className={inputClass}
+          aria-label="Filter products by status"
+        >
+          <option value="all">All statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="outOfStock">Out of stock</option>
+        </select>
         </div>
       </div>
 
@@ -690,7 +630,7 @@ export default function AdminTreatsPage() {
         </div>
       ) : treats.length === 0 ? (
         <div className="rounded-2xl border border-slate-100 bg-white p-12 text-center">
-          <Package
+          <Boxes
             className="mx-auto mb-3 text-slate-300"
             size={36}
           />
@@ -749,7 +689,7 @@ export default function AdminTreatsPage() {
                         {TREAT_CATEGORIES.find(
                           (item) =>
                             item.value ===
-                            getCategoryValue(treat.category),
+                              getCategoryValue(treat.category),
                         )?.label ?? treat.category}
                       </p>
 
@@ -768,15 +708,13 @@ export default function AdminTreatsPage() {
                       {formatPrice(treat.price)}
                     </td>
 
-                    <td className="px-5 py-4">
+                    <td className="whitespace-nowrap px-5 py-4">
                       <span
-                        className={
-                          treat.stock <= 5
-                            ? "font-semibold text-orange-600"
-                            : "text-slate-600"
-                        }
+                        className={`text-sm font-medium ${
+                          treat.stock === 0 ? "text-red-600" : "text-slate-700"
+                        }`}
                       >
-                        {treat.stock}
+                        {treat.stock} available
                       </span>
                     </td>
 
@@ -794,6 +732,22 @@ export default function AdminTreatsPage() {
 
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          title="Manage stock and view history"
+                          aria-label={`Manage stock for ${treat.name}`}
+                          onClick={() => {
+                            setStockTreat(treat);
+                            setStockAdjustment("ADD");
+                            setStockQuantity("1");
+                            setStockNote("");
+                            setStockError("");
+                          }}
+                          className="rounded-lg p-2 text-green-700 transition hover:bg-green-50 focus:outline-none focus:ring-2 focus:ring-green-200"
+                        >
+                          <Boxes size={18} />
+                        </button>
+
                         <button
                           type="button"
                           title="Edit treat"
@@ -884,6 +838,7 @@ export default function AdminTreatsPage() {
       {showForm && (
         <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/60 p-3 sm:p-5">
           <div className="mx-auto my-2 w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl sm:my-4">
+
             {/* Modal header */}
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-4 sm:px-7">
               <div>
@@ -915,6 +870,7 @@ export default function AdminTreatsPage() {
               className="max-h-[calc(100vh-120px)] overflow-y-auto"
             >
               <div className="space-y-6 px-5 py-6 sm:px-7">
+
                 {/* Product details */}
                 <div>
                   <h3 className="mb-4 text-sm font-bold uppercase tracking-wide text-[#021C73]">
@@ -1000,49 +956,58 @@ export default function AdminTreatsPage() {
 
                 <div className="border-t border-slate-100" />
 
-                {/* Pricing and stock */}
+                {/* Pricing */}
                 <div>
                   <h3 className="mb-4 text-sm font-bold uppercase tracking-wide text-[#021C73]">
-                    Pricing and inventory
+                    Pricing
                   </h3>
 
-                  <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="w-full">
+                    <label
+                      htmlFor="treat-price"
+                      className={labelClass}
+                    >
+                      Price (₦)
+                    </label>
+
+                    <input
+                      id="treat-price"
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={form.price || ""}
+                      onChange={(event) =>
+                        updateField(
+                          "price",
+                          Number(event.target.value),
+                        )
+                      }
+                      placeholder="35000"
+                      className={`${inputClass} ${
+                        errors.price
+                          ? "border-red-500 focus:border-red-500 focus:ring-red-100"
+                          : ""
+                      }`}
+                    />
+
+                    {errors.price && (
+                      <p className={errorClass}>
+                        {errors.price}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {!editingTreat && (
+                  <>
+                    <div className="border-t border-slate-100" />
+
+                    {/* Initial stock is required only when creating a product. */}
                     <div>
-                      <label
-                        htmlFor="treat-price"
-                        className={labelClass}
-                      >
-                        Price (₦)
-                      </label>
+                      <h3 className="mb-4 text-sm font-bold uppercase tracking-wide text-[#021C73]">
+                        Initial stock
+                      </h3>
 
-                      <input
-                        id="treat-price"
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={form.price || ""}
-                        onChange={(event) =>
-                          updateField(
-                            "price",
-                            Number(event.target.value),
-                          )
-                        }
-                        placeholder="35000"
-                        className={`${inputClass} ${
-                          errors.price
-                            ? "border-red-500 focus:border-red-500 focus:ring-red-100"
-                            : ""
-                        }`}
-                      />
-
-                      {errors.price && (
-                        <p className={errorClass}>
-                          {errors.price}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
                       <label
                         htmlFor="treat-stock"
                         className={labelClass}
@@ -1057,12 +1022,9 @@ export default function AdminTreatsPage() {
                         step={1}
                         value={form.stock}
                         onChange={(event) =>
-                          updateField(
-                            "stock",
-                            Number(event.target.value),
-                          )
+                          updateField("stock", Number(event.target.value))
                         }
-                        placeholder="10"
+                        placeholder="e.g. 10"
                         className={`${inputClass} ${
                           errors.stock
                             ? "border-red-500 focus:border-red-500 focus:ring-red-100"
@@ -1076,8 +1038,8 @@ export default function AdminTreatsPage() {
                         </p>
                       )}
                     </div>
-                  </div>
-                </div>
+                  </>
+                )}
 
                 <div className="border-t border-slate-100" />
 
@@ -1104,7 +1066,9 @@ export default function AdminTreatsPage() {
                         )
                       }
                       className={`${inputClass} ${
-                        errors.category ? "border-red-500" : ""
+                        errors.category
+                          ? "border-red-500"
+                          : ""
                       }`}
                     >
                       {TREAT_CATEGORIES.map((item) => (
@@ -1145,7 +1109,9 @@ export default function AdminTreatsPage() {
                           )
                         }
                         className={`${inputClass} ${
-                          errors.subcategory ? "border-red-500" : ""
+                          errors.subcategory
+                            ? "border-red-500"
+                            : ""
                         }`}
                       >
                         <option value="">
@@ -1269,15 +1235,301 @@ export default function AdminTreatsPage() {
         </div>
       )}
 
+      {/* Combined stock management and stock history modal */}
+      {stockTreat && (
+        <div className="fixed inset-0 z-[105] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4">
+          <div className="my-4 max-h-[92vh] w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Stock management
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  {stockTreat.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStockTreat(null)}
+                disabled={stockMutation.isPending}
+                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                aria-label="Close stock management"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="max-h-[calc(92vh-73px)] space-y-6 overflow-y-auto p-5 sm:p-6">
+              {/* Current stock summary */}
+              <div className="flex items-center justify-between rounded-xl bg-green-50 px-4 py-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-green-700">
+                    Current stock
+                  </p>
+                  <p className="mt-1 text-2xl font-bold text-green-800">
+                    {stockTreat.stock}
+                  </p>
+                </div>
+                <Boxes size={28} className="text-green-700" />
+              </div>
+
+              {/* Stock history appears first */}
+              <section>
+                <div className="mb-5 flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold uppercase tracking-wide text-[#021C73]">
+                      Stock history
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      A timeline of stock additions and removals.
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold text-slate-500">
+                    {stockHistoryQuery.data?.pagination.total ?? 0} records
+                  </span>
+                </div>
+
+                {stockHistoryQuery.isPending ? (
+                  <p className="py-8 text-center text-sm text-slate-500">
+                    Loading stock history...
+                  </p>
+                ) : stockHistoryQuery.isError ? (
+                  <p className="rounded-lg bg-red-50 p-4 text-sm text-red-700">
+                    {stockHistoryQuery.error.message}
+                  </p>
+                ) : stockHistoryQuery.data.data.length === 0 ? (
+                  <p className="py-6 text-sm text-slate-500">
+                    No stock history has been recorded for this product yet.
+                  </p>
+                ) : (
+                  <div className="relative ml-2 border-l-2 border-slate-200 pl-6">
+                    {stockHistoryQuery.data.data.map((entry, index) => {
+                      const isInitialStock =
+                        entry.note?.toLowerCase().includes("initial stock") ??
+                        false;
+                      const date = new Date(entry.createdAt);
+
+                      const dateLabel = date.toLocaleDateString("en-GB", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      });
+
+                      const timeLabel = date.toLocaleTimeString("en-US", {
+                        hour: "numeric",
+                        minute: "2-digit",
+                        hour12: true,
+                      });
+
+                      return (
+                        <article
+                          key={entry.id}
+                          className={`relative pb-7 last:pb-1 ${
+                            index === 0 ? "pt-0" : ""
+                          }`}
+                        >
+                          <span
+                            className={`absolute -left-[33px] top-1.5 h-3.5 w-3.5 rounded-full border-[3px] border-white ring-1 ${
+                              entry.adjustment === "ADD"
+                                ? "bg-green-600 ring-green-200"
+                                : "bg-red-500 ring-red-200"
+                            }`}
+                          />
+                          <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+                            <div>
+                              <h4 className="text-sm font-semibold text-slate-900">
+                                {isInitialStock
+                                  ? "Initial stock added"
+                                  : entry.adjustment === "ADD"
+                                    ? `Stock increased by ${entry.quantity}`
+                                    : `Stock reduced by ${entry.quantity}`}
+                              </h4>
+                              <p
+                                className={`mt-1 text-sm font-bold ${
+                                  entry.adjustment === "ADD"
+                                    ? "text-green-700"
+                                    : "text-red-600"
+                                }`}
+                              >
+                                {entry.adjustment === "ADD" ? "+" : "−"}
+                                {entry.quantity}
+                              </p>
+                            </div>
+                            <p className="text-xs text-slate-500 sm:text-right">
+                              {dateLabel} · {timeLabel}
+                            </p>
+                          </div>
+
+                          <p className="mt-2 text-sm text-slate-600">
+                            Previous stock:{" "}
+                            <strong className="text-slate-800">
+                              {entry.previousStock}
+                            </strong>
+                            {" → "}
+                            New stock:{" "}
+                            <strong className="text-slate-800">
+                              {entry.newStock}
+                            </strong>
+                          </p>
+
+                          {entry.note && !isInitialStock && (
+                            <p className="mt-1 text-xs text-slate-500">
+                              Note: {entry.note}
+                            </p>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              <div className="border-t border-slate-100" />
+
+              {/* Stock adjustment controls below the history */}
+              <section>
+                <div className="mb-4">
+                  <h3 className="text-sm font-bold uppercase tracking-wide text-[#021C73]">
+                    Update stock
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Add new products to inventory or record removed products.
+                  </p>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStockAdjustment("ADD");
+                        setStockError("");
+                      }}
+                      className={`rounded-xl border px-4 py-3 text-sm font-semibold transition ${
+                        stockAdjustment === "ADD"
+                          ? "border-green-600 bg-green-50 text-green-700"
+                          : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      + Add stock
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStockAdjustment("REMOVE");
+                        setStockError("");
+                      }}
+                      className={`rounded-xl border px-4 py-3 text-sm font-semibold transition ${
+                        stockAdjustment === "REMOVE"
+                          ? "border-red-600 bg-red-50 text-red-700"
+                          : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      − Remove stock
+                    </button>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="stock-adjustment-quantity"
+                      className={labelClass}
+                    >
+                      Quantity
+                    </label>
+                    <input
+                      id="stock-adjustment-quantity"
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={stockQuantity}
+                      onChange={(event) => {
+                        setStockQuantity(event.target.value);
+                        setStockError("");
+                      }}
+                      className={inputClass}
+                      placeholder="Enter quantity"
+                    />
+                    {stockAdjustment === "REMOVE" && (
+                      <p className="mt-1 text-xs text-slate-500">
+                        Current stock: {stockTreat.stock}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="stock-adjustment-note"
+                      className={labelClass}
+                    >
+                      Note (optional)
+                    </label>
+                    <textarea
+                      id="stock-adjustment-note"
+                      rows={2}
+                      maxLength={500}
+                      value={stockNote}
+                      onChange={(event) => setStockNote(event.target.value)}
+                      placeholder={
+                        stockAdjustment === "ADD"
+                          ? "e.g. New batch received"
+                          : "e.g. Damaged products removed"
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+
+                  {stockError && (
+                    <p
+                      role="alert"
+                      className="rounded-lg bg-red-50 p-3 text-sm text-red-700"
+                    >
+                      {stockError}
+                    </p>
+                  )}
+
+                  <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setStockTreat(null)}
+                      disabled={stockMutation.isPending}
+                      className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 disabled:opacity-50"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stockMutation.mutate()}
+                      disabled={stockMutation.isPending}
+                      className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ${
+                        stockAdjustment === "ADD"
+                          ? "bg-green-700 hover:bg-green-800"
+                          : "bg-red-600 hover:bg-red-700"
+                      }`}
+                    >
+                      {stockMutation.isPending && (
+                        <LoaderCircle size={17} className="animate-spin" />
+                      )}
+                      {stockMutation.isPending
+                        ? "Saving..."
+                        : stockAdjustment === "ADD"
+                          ? "Confirm stock addition"
+                          : "Confirm stock removal"}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Delete confirmation modal */}
       {treatToDelete && (
         <div
           className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeDeleteModal();
-            }
+            if (event.target === event.currentTarget) closeDeleteModal();
           }}
         >
           <div
@@ -1297,7 +1549,6 @@ export default function AdminTreatsPage() {
               >
                 Delete this product?
               </h2>
-
               <p className="mt-2 text-sm leading-6 text-slate-500">
                 Are you sure you want to delete{" "}
                 <span className="font-semibold text-slate-800">
@@ -1325,7 +1576,6 @@ export default function AdminTreatsPage() {
               >
                 Cancel
               </button>
-
               <button
                 type="button"
                 onClick={confirmDelete}
@@ -1333,15 +1583,9 @@ export default function AdminTreatsPage() {
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {deleteMutation.isPending && (
-                  <LoaderCircle
-                    size={17}
-                    className="animate-spin"
-                  />
+                  <LoaderCircle size={17} className="animate-spin" />
                 )}
-
-                {deleteMutation.isPending
-                  ? "Deleting..."
-                  : "Yes, delete product"}
+                {deleteMutation.isPending ? "Deleting..." : "Yes, delete product"}
               </button>
             </div>
           </div>

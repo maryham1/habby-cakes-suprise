@@ -2,11 +2,10 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Package,
-  ShoppingBag,
   CreditCard,
-  Clock,
   TrendingUp,
-  AlertTriangle,
+  CheckCircle2,
+  XCircle,
   RefreshCw,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -39,22 +38,24 @@ const AdminDashboardPage = () => {
       color: "bg-blue-50 text-blue-600",
     },
     {
-      title: "Total Orders",
-      value: stats?.totalOrders ?? 0,
-      icon: ShoppingBag,
-      color: "bg-purple-50 text-purple-600",
+      title: "Active Treats",
+      value: stats?.activeTreats ?? 0,
+      icon: CheckCircle2,
+      color: "bg-green-50 text-green-600",
+    },
+    {
+      title: "Out of Stock",
+      value: stats?.outOfStockTreats ?? 0,
+      description:
+        "Active products that currently have no stock available.",
+      icon: XCircle,
+      color: "bg-red-50 text-red-600",
     },
     {
       title: "Paid Orders",
       value: stats?.paidOrders ?? 0,
       icon: CreditCard,
-      color: "bg-green-50 text-green-600",
-    },
-    {
-      title: "Pending Payments",
-      value: stats?.pendingPayments ?? 0,
-      icon: Clock,
-      color: "bg-orange-50 text-orange-600",
+      color: "bg-purple-50 text-purple-600",
     },
   ];
 
@@ -64,6 +65,7 @@ const AdminDashboardPage = () => {
         <p className="font-semibold text-red-600">
           Unable to load dashboard statistics.
         </p>
+
         <button
           onClick={() => void refetch()}
           className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#021C73] px-4 py-2 text-sm text-white"
@@ -77,11 +79,13 @@ const AdminDashboardPage = () => {
 
   return (
     <div className="space-y-8">
+      {/* PAGE HEADER */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold text-[#021C73]">
             Dashboard Overview
           </h1>
+
           <p className="mt-1 text-sm text-gray-500">
             Welcome to your Habby Cakes store management dashboard.
           </p>
@@ -96,8 +100,9 @@ const AdminDashboardPage = () => {
         </Link>
       </div>
 
+      {/* DASHBOARD CARDS */}
       {isLoading ? (
-        <div className="grid gap-5 grid-cols-2  sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div
               key={index}
@@ -107,79 +112,65 @@ const AdminDashboardPage = () => {
         </div>
       ) : (
         <>
-          <div className="grid gap-5 grid-cols-2 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
             {cards.map((card) => {
               const Icon = card.icon;
 
               return (
                 <div
                   key={card.title}
-                  className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm"
+                  className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-medium text-gray-500">
                       {card.title}
                     </p>
 
                     <div
-                      className={`flex h-11 w-11 items-center justify-center rounded-xl ${card.color}`}
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-11 sm:w-11 ${card.color}`}
                     >
                       <Icon size={21} />
                     </div>
                   </div>
 
-                  <h2 className="mt-5 text-3xl font-bold text-gray-900">
+                  <h2 className="mt-5 text-2xl font-bold text-gray-900 sm:text-3xl">
                     {card.value.toLocaleString("en-NG")}
                   </h2>
+
+                  {"description" in card && card.description && (
+                    <p className="mt-2 text-xs leading-relaxed text-gray-500">
+                      {card.description}
+                    </p>
+                  )}
                 </div>
               );
             })}
           </div>
 
-          <div className="grid gap-5  lg:grid-cols-2">
-            <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-50 text-green-600">
-                  <TrendingUp size={22} />
-                </div>
-
-                <div>
-                  <p className="text-sm text-gray-500">
-                    Total Revenue
-                  </p>
-                  <h3 className="mt-1 text-2xl font-bold text-gray-900">
-                    {formatNaira(stats?.totalRevenue ?? 0)}
-                  </h3>
-                </div>
+          {/* TOTAL REVENUE */}
+          <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-50 text-green-600">
+                <TrendingUp size={22} />
               </div>
 
-              <p className="mt-4 text-xs text-gray-500">
-                Based on successfully paid orders.
-              </p>
-            </div>
+              <div>
+                <p className="text-sm text-gray-500">
+                  Total Revenue
+                </p>
 
-            <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-                  <AlertTriangle size={22} />
-                </div>
-
-                <div>
-                  <p className="text-sm text-gray-500">
-                    Low Stock Treats
-                  </p>
-                  <h3 className="mt-1 text-2xl font-bold text-gray-900">
-                    {stats?.lowStockTreats ?? 0}
-                  </h3>
-                </div>
+                <h3 className="mt-1 text-2xl font-bold text-gray-900">
+                  {formatNaira(stats?.totalRevenue ?? 0)}
+                </h3>
               </div>
-
-              <p className="mt-4 text-xs text-gray-500">
-                Active products with five or fewer items remaining.
-              </p>
             </div>
+
+            <p className="mt-4 text-xs text-gray-500">
+              Based on successfully paid orders.
+            </p>
           </div>
 
+          {/* STORE MANAGEMENT */}
           <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
             <h3 className="font-semibold text-gray-900">
               Store Management

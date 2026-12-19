@@ -7,6 +7,14 @@ import { LoaderCircle, LockKeyhole } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { createGuestOrder } from "../services/order.service";
 
+type CheckoutField =
+  | "fullName"
+  | "email"
+  | "phoneNumber"
+  | "deliveryAddress";
+
+type CheckoutErrors = Partial<Record<CheckoutField, string>>;
+
 const CheckoutPage = () => {
   const { items, subtotal, deliveryFee, total } = useCart();
 
@@ -17,10 +25,71 @@ const CheckoutPage = () => {
     deliveryAddress: "",
   });
 
+  const [errors, setErrors] = useState<CheckoutErrors>({});
   const [errorMessage, setErrorMessage] = useState("");
 
   const formatPrice = (price: number) =>
     `₦${price.toLocaleString("en-NG")}`;
+
+  const validateField = (
+    name: CheckoutField,
+    value: string,
+  ): string => {
+    const trimmedValue = value.trim();
+
+    switch (name) {
+      case "fullName":
+        if (!trimmedValue) return "Please enter your full name.";
+        if (trimmedValue.length < 2)
+          return "Your name must contain at least 2 characters.";
+        if (trimmedValue.length > 100)
+          return "Your name cannot exceed 100 characters.";
+        return "";
+
+      case "email":
+        if (!trimmedValue) return "Please enter your email address.";
+        if (trimmedValue.length > 254)
+          return "Email address is too long.";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedValue))
+          return "Please enter a valid email address.";
+        return "";
+
+      case "phoneNumber":
+        if (!trimmedValue) return "Please enter your phone number.";
+        if (trimmedValue.length > 20)
+          return "Phone number cannot exceed 20 characters.";
+        if (!/^\+?[\d\s()-]{7,20}$/.test(trimmedValue))
+          return "Please enter a valid phone number.";
+        return "";
+
+      case "deliveryAddress":
+        if (!trimmedValue) return "Please enter your delivery address.";
+        if (trimmedValue.length < 5)
+          return "Delivery address must contain at least 5 characters.";
+        if (trimmedValue.length > 500)
+          return "Delivery address cannot exceed 500 characters.";
+        return "";
+
+      default:
+        return "";
+    }
+  };
+
+  const validateForm = (): boolean => {
+    const newErrors: CheckoutErrors = {};
+
+    (Object.keys(form) as CheckoutField[]).forEach((field) => {
+      const error = validateField(field, form[field]);
+
+      if (error) {
+        newErrors[field] = error;
+      }
+    });
+
+    setErrors(newErrors);
+
+    return Object.keys(newErrors).length === 0;
+  };
 
   const checkoutMutation = useMutation({
     mutationFn: createGuestOrder,
@@ -52,8 +121,6 @@ const CheckoutPage = () => {
         return;
       }
 
-      // The backend creates the Paystack transaction.
-      // Redirect the customer to Paystack's hosted checkout.
       window.location.assign(order.checkoutUrl);
     },
 
@@ -68,11 +135,21 @@ const CheckoutPage = () => {
     event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
     const { name, value } = event.target;
+    const field = name as CheckoutField;
 
     setForm((current) => ({
       ...current,
       [name]: value,
     }));
+
+    if (errors[field]) {
+      setErrors((current) => ({
+        ...current,
+        [field]: validateField(field, value) || undefined,
+      }));
+    }
+
+    setErrorMessage("");
   };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -84,14 +161,36 @@ const CheckoutPage = () => {
       return;
     }
 
+    if (!validateForm()) {
+      return;
+    }
+
     checkoutMutation.mutate({
       ...form,
+      fullName: form.fullName.trim(),
+      email: form.email.trim(),
+      phoneNumber: form.phoneNumber.trim(),
+      deliveryAddress: form.deliveryAddress.trim(),
       items: items.map((item) => ({
         treatId: item.treat.id,
         quantity: item.quantity,
       })),
     });
   };
+
+  const inputClass = (field: CheckoutField) =>
+    `w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:ring-2 ${
+      errors[field]
+        ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+        : "border-blue-100 focus:border-[#1765D1] focus:ring-blue-100"
+    }`;
+
+  const ErrorText = ({ field }: { field: CheckoutField }) =>
+    errors[field] ? (
+      <p className="mt-2 text-xs font-medium text-red-600" role="alert">
+        {errors[field]}
+      </p>
+    ) : null;
 
   if (items.length === 0) {
     return (
@@ -129,6 +228,7 @@ const CheckoutPage = () => {
 
         <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
           <form
+            noValidate
             onSubmit={handleSubmit}
             className="rounded-3xl border border-blue-100 bg-white p-6 sm:p-8"
           >
@@ -141,6 +241,7 @@ const CheckoutPage = () => {
             </p>
 
             <div className="mt-7 space-y-5">
+              {/* Full Name */}
               <div>
                 <label
                   htmlFor="fullName"
@@ -152,17 +253,23 @@ const CheckoutPage = () => {
                 <input
                   id="fullName"
                   name="fullName"
-                  required
-                  minLength={2}
+                  type="text"
                   maxLength={100}
                   value={form.fullName}
                   onChange={handleChange}
                   placeholder="Enter your full name"
                   autoComplete="name"
-                  className="w-full rounded-xl border border-blue-100 px-4 py-3 text-sm outline-none transition focus:border-[#1765D1] focus:ring-2 focus:ring-blue-100"
+                  aria-invalid={!!errors.fullName}
+                  aria-describedby={
+                    errors.fullName ? "fullName-error" : undefined
+                  }
+                  className={inputClass("fullName")}
                 />
+
+                <ErrorText field="fullName" />
               </div>
 
+              {/* Email */}
               <div>
                 <label
                   htmlFor="email"
@@ -175,16 +282,22 @@ const CheckoutPage = () => {
                   id="email"
                   name="email"
                   type="email"
-                  required
                   maxLength={254}
                   value={form.email}
                   onChange={handleChange}
                   placeholder="you@example.com"
                   autoComplete="email"
-                  className="w-full rounded-xl border border-blue-100 px-4 py-3 text-sm outline-none transition focus:border-[#1765D1] focus:ring-2 focus:ring-blue-100"
+                  aria-invalid={!!errors.email}
+                  aria-describedby={
+                    errors.email ? "email-error" : undefined
+                  }
+                  className={inputClass("email")}
                 />
+
+                <ErrorText field="email" />
               </div>
 
+              {/* Phone Number */}
               <div>
                 <label
                   htmlFor="phoneNumber"
@@ -197,16 +310,22 @@ const CheckoutPage = () => {
                   id="phoneNumber"
                   name="phoneNumber"
                   type="tel"
-                  required
                   maxLength={20}
                   value={form.phoneNumber}
                   onChange={handleChange}
                   placeholder="+234..."
                   autoComplete="tel"
-                  className="w-full rounded-xl border border-blue-100 px-4 py-3 text-sm outline-none transition focus:border-[#1765D1] focus:ring-2 focus:ring-blue-100"
+                  aria-invalid={!!errors.phoneNumber}
+                  aria-describedby={
+                    errors.phoneNumber ? "phoneNumber-error" : undefined
+                  }
+                  className={inputClass("phoneNumber")}
                 />
+
+                <ErrorText field="phoneNumber" />
               </div>
 
+              {/* Delivery Address */}
               <div>
                 <label
                   htmlFor="deliveryAddress"
@@ -218,19 +337,26 @@ const CheckoutPage = () => {
                 <textarea
                   id="deliveryAddress"
                   name="deliveryAddress"
-                  required
-                  minLength={5}
                   maxLength={500}
                   rows={4}
                   value={form.deliveryAddress}
                   onChange={handleChange}
                   placeholder="Enter your complete delivery address"
                   autoComplete="street-address"
-                  className="w-full resize-y rounded-xl border border-blue-100 px-4 py-3 text-sm outline-none transition focus:border-[#1765D1] focus:ring-2 focus:ring-blue-100"
+                  aria-invalid={!!errors.deliveryAddress}
+                  aria-describedby={
+                    errors.deliveryAddress
+                      ? "deliveryAddress-error"
+                      : undefined
+                  }
+                  className={`${inputClass("deliveryAddress")} resize-y`}
                 />
+
+                <ErrorText field="deliveryAddress" />
               </div>
             </div>
 
+            {/* General Checkout Error */}
             {errorMessage && (
               <div
                 role="alert"
@@ -264,6 +390,7 @@ const CheckoutPage = () => {
             </p>
           </form>
 
+          {/* Order Summary */}
           <aside className="h-fit rounded-3xl border border-blue-100 bg-white p-6">
             <h2 className="font-serif text-xl font-bold text-[#021C73]">
               Order Summary

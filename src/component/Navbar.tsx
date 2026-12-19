@@ -7,7 +7,6 @@ import {
   X,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-
 import { useCart } from "../context/CartContext";
 
 const Navbar = () => {
@@ -17,7 +16,6 @@ const Navbar = () => {
 
   const navigate = useNavigate();
   const location = useLocation();
-
   const { itemCount } = useCart();
 
   const navLinks = [
@@ -50,7 +48,6 @@ const Navbar = () => {
     setGiftOpen(false);
   };
 
-  // Scroll to the selected homepage section after navigation.
   useEffect(() => {
     if (location.pathname === "/" && location.hash) {
       const sectionId = location.hash.slice(1);
@@ -64,36 +61,16 @@ const Navbar = () => {
     }
   }, [location.pathname, location.hash]);
 
-  // Navigate to a section on the homepage.
   const goToSection = (sectionId: string) => {
     closeMenus();
-
-    if (location.pathname !== "/") {
-      navigate(`/#${sectionId}`);
-      return;
-    }
-
     navigate(`/#${sectionId}`);
 
-    document.getElementById(sectionId)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  };
-
-  const goToCategory = (category: string) => {
-    navigate(`/shop?category=${encodeURIComponent(category)}`);
-    closeMenus();
-  };
-
-  const goToGiftSubcategory = (subcategory: string) => {
-    navigate(
-      `/shop?category=${encodeURIComponent(
-        "Gift Items",
-      )}&subcategory=${encodeURIComponent(subcategory)}`,
-    );
-
-    closeMenus();
+    if (location.pathname === "/") {
+      document.getElementById(sectionId)?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
   };
 
   const CartLink = ({ mobile = false }: { mobile?: boolean }) => (
@@ -102,9 +79,7 @@ const Navbar = () => {
       onClick={closeMenus}
       aria-label={`Shopping cart with ${itemCount} items`}
       className={`relative flex items-center justify-center ${
-        mobile
-          ? "h-10 w-10"
-          : "h-11 w-11"
+        mobile ? "h-10 w-10" : "h-11 w-11"
       } rounded-full text-[#021C73] transition hover:bg-blue-50`}
     >
       <ShoppingCart size={mobile ? 21 : 22} />
@@ -122,11 +97,7 @@ const Navbar = () => {
       <nav className="mx-auto flex max-w-7xl items-center justify-between rounded-full border border-white/60 bg-white/75 px-4 py-2 shadow-lg shadow-blue-950/5 backdrop-blur-xl md:px-6 md:py-3">
 
         {/* Logo */}
-        <Link
-          to="/"
-          className="shrink-0"
-          onClick={closeMenus}
-        >
+        <Link to="/" className="shrink-0" onClick={closeMenus}>
           <img
             src="/images/logo.png"
             alt="Habby Cakes and Surprise"
@@ -150,14 +121,12 @@ const Navbar = () => {
               <button
                 key={link.name}
                 type="button"
-                onClick={() =>
-                  goToSection(link.href.replace("#", ""))
-                }
+                onClick={() => goToSection(link.href.replace("#", ""))}
                 className="transition-colors hover:text-blue-500"
               >
                 {link.name}
               </button>
-            ),
+            )
           )}
 
           {/* Desktop Shop Dropdown */}
@@ -169,7 +138,6 @@ const Navbar = () => {
               className="flex items-center gap-1 transition-colors hover:text-blue-500"
             >
               Shop
-
               <ChevronDown
                 size={15}
                 className={`transition-transform ${
@@ -188,27 +156,24 @@ const Navbar = () => {
                   }`}
                 >
                   {shopCategories.map((category) => (
-                    <button
+                    <Link
                       key={category}
-                      type="button"
-                      onClick={() => goToCategory(category)}
-                      className="w-full rounded-xl px-4 py-3 text-left text-sm transition hover:bg-blue-50"
+                      to="/shop"
+                      onClick={closeMenus}
+                      className="block w-full rounded-xl px-4 py-3 text-left text-sm transition hover:bg-blue-50"
                     >
                       {category}
-                    </button>
+                    </Link>
                   ))}
 
                   {/* Gift Items */}
                   <button
                     type="button"
-                    onClick={() =>
-                      setGiftOpen((prev) => !prev)
-                    }
+                    onClick={() => setGiftOpen((prev) => !prev)}
                     aria-expanded={giftOpen}
                     className="flex w-full items-center justify-between rounded-xl px-4 py-3 text-left text-sm transition hover:bg-blue-50"
                   >
                     Gift Items
-
                     <ChevronDown
                       size={16}
                       className={`transition-transform ${
@@ -217,30 +182,25 @@ const Navbar = () => {
                     />
                   </button>
 
-                  {/* Gift Subcategories */}
                   {giftOpen && (
                     <div className="ml-4 flex flex-col border-l-2 border-blue-100 pl-3">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          goToCategory("Gift Items")
-                        }
+                      <Link
+                        to="/shop"
+                        onClick={closeMenus}
                         className="rounded-lg px-4 py-2.5 text-left text-sm font-semibold text-[#1765D1] hover:bg-blue-50"
                       >
                         All Gifts
-                      </button>
+                      </Link>
 
                       {giftSubcategories.map((subcategory) => (
-                        <button
+                        <Link
                           key={subcategory}
-                          type="button"
-                          onClick={() =>
-                            goToGiftSubcategory(subcategory)
-                          }
+                          to="/shop"
+                          onClick={closeMenus}
                           className="rounded-lg px-4 py-2.5 text-left text-sm font-medium transition hover:bg-blue-50"
                         >
                           {subcategory}
-                        </button>
+                        </Link>
                       ))}
                     </div>
                   )}
@@ -274,11 +234,7 @@ const Navbar = () => {
             aria-label="Toggle navigation"
             aria-expanded={menuOpen}
           >
-            {menuOpen ? (
-              <X size={24} />
-            ) : (
-              <Menu size={24} />
-            )}
+            {menuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
         </div>
       </nav>
@@ -287,7 +243,6 @@ const Navbar = () => {
       {menuOpen && (
         <div className="mx-auto mt-3 max-w-7xl rounded-3xl border border-white/60 bg-white/95 p-5 text-[#021C73] shadow-xl backdrop-blur-xl md:hidden">
           <div className="flex max-h-[75vh] flex-col gap-2 overflow-y-auto overscroll-contain text-sm font-semibold">
-
             {navLinks.map((link) =>
               link.name === "Home" ? (
                 <Link
@@ -302,14 +257,12 @@ const Navbar = () => {
                 <button
                   key={link.name}
                   type="button"
-                  onClick={() =>
-                    goToSection(link.href.replace("#", ""))
-                  }
+                  onClick={() => goToSection(link.href.replace("#", ""))}
                   className="rounded-xl px-4 py-3 text-left"
                 >
                   {link.name}
                 </button>
-              ),
+              )
             )}
 
             {/* Mobile Shop Dropdown */}
@@ -320,7 +273,6 @@ const Navbar = () => {
               className="flex items-center justify-between rounded-xl px-4 py-3 text-left"
             >
               Shop
-
               <ChevronDown
                 size={17}
                 className={`transition-transform ${
@@ -332,27 +284,24 @@ const Navbar = () => {
             {shopOpen && (
               <div className="ml-4 flex flex-col border-l-2 border-blue-100 pl-3">
                 {shopCategories.map((category) => (
-                  <button
+                  <Link
                     key={category}
-                    type="button"
-                    onClick={() => goToCategory(category)}
+                    to="/shop"
+                    onClick={closeMenus}
                     className="rounded-lg px-4 py-3 text-left text-sm font-medium hover:bg-blue-50"
                   >
                     {category}
-                  </button>
+                  </Link>
                 ))}
 
                 {/* Mobile Gift Items */}
                 <button
                   type="button"
-                  onClick={() =>
-                    setGiftOpen((prev) => !prev)
-                  }
+                  onClick={() => setGiftOpen((prev) => !prev)}
                   aria-expanded={giftOpen}
                   className="flex items-center justify-between rounded-lg px-4 py-3 text-left text-sm font-medium"
                 >
                   Gift Items
-
                   <ChevronDown
                     size={16}
                     className={`transition-transform ${
@@ -363,27 +312,23 @@ const Navbar = () => {
 
                 {giftOpen && (
                   <div className="ml-4 flex flex-col border-l border-blue-100 pl-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        goToCategory("Gift Items")
-                      }
+                    <Link
+                      to="/shop"
+                      onClick={closeMenus}
                       className="rounded-lg px-4 py-2.5 text-left text-sm font-semibold text-[#1765D1]"
                     >
                       All Gifts
-                    </button>
+                    </Link>
 
                     {giftSubcategories.map((subcategory) => (
-                      <button
+                      <Link
                         key={subcategory}
-                        type="button"
-                        onClick={() =>
-                          goToGiftSubcategory(subcategory)
-                        }
+                        to="/shop"
+                        onClick={closeMenus}
                         className="rounded-lg px-4 py-2.5 text-left text-sm font-medium hover:bg-blue-50"
                       >
                         {subcategory}
-                      </button>
+                      </Link>
                     ))}
                   </div>
                 )}
