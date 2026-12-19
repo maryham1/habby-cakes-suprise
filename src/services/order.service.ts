@@ -1,3 +1,4 @@
+
 import { apiRequest } from "./api";
 import type {
   Order,
@@ -21,6 +22,7 @@ export async function getAdminOrders(
   if (filters.page) params.set("page", String(filters.page));
   if (filters.limit) params.set("limit", String(filters.limit));
   if (filters.status) params.set("status", filters.status);
+
   if (filters.paymentStatus) {
     params.set("paymentStatus", filters.paymentStatus);
   }
@@ -46,9 +48,6 @@ export async function updateOrderStatus(
   });
 }
 
-
-
-
 export interface CreateOrderInput {
   fullName: string;
   email: string;
@@ -67,6 +66,7 @@ export interface CreateOrderResponse {
     orderId: string;
     trackingCode: string;
     checkoutUrl: string;
+    paymentReference: string;
     subtotal: number;
     deliveryFee: number;
     totalAmount: number;

@@ -28,17 +28,32 @@ const CheckoutPage = () => {
     onSuccess: (response) => {
       const order = response.data;
 
-      // Keep the tracking information for the payment return pages.
-      sessionStorage.setItem(
-        "habby_pending_order",
-        JSON.stringify({
-          orderId: order.orderId,
-          trackingCode: order.trackingCode,
-          totalAmount: order.totalAmount,
-        }),
-      );
+      if (!order.checkoutUrl) {
+        setErrorMessage(
+          "We couldn't generate your secure payment link. Please try again.",
+        );
+        return;
+      }
 
-      // The hosted Bachs checkout handles payment.
+      try {
+        sessionStorage.setItem(
+          "habby_pending_order",
+          JSON.stringify({
+            orderId: order.orderId,
+            trackingCode: order.trackingCode,
+            totalAmount: order.totalAmount,
+            paymentReference: order.paymentReference,
+          }),
+        );
+      } catch {
+        setErrorMessage(
+          "Unable to save your order information. Please enable session storage and try again.",
+        );
+        return;
+      }
+
+      // The backend creates the Paystack transaction.
+      // Redirect the customer to Paystack's hosted checkout.
       window.location.assign(order.checkoutUrl);
     },
 
@@ -84,6 +99,7 @@ const CheckoutPage = () => {
         <h1 className="font-serif text-2xl font-bold text-[#021C73]">
           Your cart is empty
         </h1>
+
         <Link
           to="/shop"
           className="mt-5 inline-block rounded-full bg-[#021C73] px-6 py-3 text-sm font-semibold text-white"
@@ -101,9 +117,11 @@ const CheckoutPage = () => {
           <span className="text-xs font-semibold uppercase tracking-wider text-[#1765D1]">
             Habby Cakes & Surprise
           </span>
+
           <h1 className="mt-3 font-serif text-3xl font-bold text-[#021C73] md:text-4xl">
             Checkout
           </h1>
+
           <p className="mt-2 text-sm text-slate-500">
             Enter your delivery information to continue to payment.
           </p>
@@ -130,6 +148,7 @@ const CheckoutPage = () => {
                 >
                   Full Name
                 </label>
+
                 <input
                   id="fullName"
                   name="fullName"
@@ -139,6 +158,7 @@ const CheckoutPage = () => {
                   value={form.fullName}
                   onChange={handleChange}
                   placeholder="Enter your full name"
+                  autoComplete="name"
                   className="w-full rounded-xl border border-blue-100 px-4 py-3 text-sm outline-none transition focus:border-[#1765D1] focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -150,6 +170,7 @@ const CheckoutPage = () => {
                 >
                   Email Address
                 </label>
+
                 <input
                   id="email"
                   name="email"
@@ -159,6 +180,7 @@ const CheckoutPage = () => {
                   value={form.email}
                   onChange={handleChange}
                   placeholder="you@example.com"
+                  autoComplete="email"
                   className="w-full rounded-xl border border-blue-100 px-4 py-3 text-sm outline-none transition focus:border-[#1765D1] focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -170,6 +192,7 @@ const CheckoutPage = () => {
                 >
                   Phone Number
                 </label>
+
                 <input
                   id="phoneNumber"
                   name="phoneNumber"
@@ -179,6 +202,7 @@ const CheckoutPage = () => {
                   value={form.phoneNumber}
                   onChange={handleChange}
                   placeholder="+234..."
+                  autoComplete="tel"
                   className="w-full rounded-xl border border-blue-100 px-4 py-3 text-sm outline-none transition focus:border-[#1765D1] focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -190,6 +214,7 @@ const CheckoutPage = () => {
                 >
                   Delivery Address
                 </label>
+
                 <textarea
                   id="deliveryAddress"
                   name="deliveryAddress"
@@ -200,6 +225,7 @@ const CheckoutPage = () => {
                   value={form.deliveryAddress}
                   onChange={handleChange}
                   placeholder="Enter your complete delivery address"
+                  autoComplete="street-address"
                   className="w-full resize-y rounded-xl border border-blue-100 px-4 py-3 text-sm outline-none transition focus:border-[#1765D1] focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -233,7 +259,8 @@ const CheckoutPage = () => {
             </button>
 
             <p className="mt-4 text-center text-xs leading-5 text-slate-400">
-              You will be redirected to Bachs to complete your payment securely.
+              You will be redirected to Paystack's secure payment page to
+              complete your payment.
             </p>
           </form>
 
@@ -258,6 +285,7 @@ const CheckoutPage = () => {
                     <p className="truncate text-sm font-semibold text-[#021C73]">
                       {treat.name}
                     </p>
+
                     <p className="text-xs text-slate-500">
                       Quantity: {quantity}
                     </p>
