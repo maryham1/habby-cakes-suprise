@@ -173,13 +173,13 @@ const AdminLayout = () => {
           </div>
 
           {/* MOBILE LOGOUT */}
-          <button
+          {/* <button
             onClick={handleLogout}
             className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 lg:hidden"
           >
             <LogOut size={16} />
             Exit
-          </button>
+          </button> */}
 
           {/* ADMIN PROFILE */}
           <div className="hidden items-center gap-3 sm:flex">

@@ -219,7 +219,7 @@ export default function AdminOrdersPage() {
         </button>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 grid-cols-2 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard
           title="Paid orders"
           value={summary?.paidOrders ?? 0}
